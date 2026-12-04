@@ -19,7 +19,7 @@ Il va avec [Altitude](https://github.com/jfminatchy/Altitude).
 |---|---|---|
 | M1 | `plane_mcp/tools/registry.py` | 4 lignes après `RESOURCES` : `RESOURCES = RESOURCES + PLUS_RESOURCES` |
 | M2 | `tests/tools/conftest.py` | fixture `spy` : remplace `plus_request` des modules plus par un enregistreur (sans réseau) |
-| M3 | `tests/tools/test_conformance.py`, `tests/test_docs.py` | Les outils plane-plus suivent le catalogue officiel ; plafond de 4 outils `plus_*` et budget de description séparé (26 000 caractères, relevé à la fusion des lots 7 et 9 puis des lots 10 à 12) ; documentation dans `plane_mcp/plus/README.md` au lieu du README officiel |
+| M3 | `tests/tools/test_conformance.py`, `tests/test_docs.py` | Les outils plane-plus suivent le catalogue officiel ; plafond de 4 outils `plus_*` et budget de description séparé (26 000 caractères, relevé à la fusion des lots 7 et 9 puis des lots 10 à 12) ; documentation dans `plane_mcp/plus/README.md` au lieu du README officiel ; `test_docs.py` vérifie aussi que l'écriture d'un diagramme Mermaid est documentée (`test_mermaid_diagrams_are_documented_for_assistants`) |
 | M4 | `tests/tools/test_dispatch.py` | Une ligne `SAMPLES` pour le paramètre `data` des actions `database_*` (lot 12) |
 | M5 | `tests/test_docs.py` | Le nombre d'outils et d'opérations est cherché en français (« outils officiels », « opérations ») dans le README d'Altitude-MCP |
 | M6 | `pyproject.toml`, `uv.lock` | Paquet `altitude-mcp`, commande `altitude-mcp` (la commande `plane-mcp-server` reste) |

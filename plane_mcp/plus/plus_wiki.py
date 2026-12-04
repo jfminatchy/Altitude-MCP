@@ -15,6 +15,9 @@ d'export du lot 3 (suivi et téléchargement : actions `export_status` / `export
 
 Lot 12 : bases de données dans les pages (actions database_*) : un tableau typé rattaché à une page,
 avec les droits de la page ; colonnes, lignes, vue (tri, filtres, colonnes), import / export CSV.
+
+Diagrammes Mermaid : pas d'action, le source s'écrit dans le contenu de la page (outil `page`) en
+bloc de code `language-mermaid` ; la description de l'outil le rappelle.
 """
 
 from __future__ import annotations
@@ -96,7 +99,9 @@ FOOTER = (
     f"export_format: {', '.join(EXPORT_FORMATS)}. "
     "database data (JSON object): create {name, columns: [{name, type, options}], rows} or {name, csv}; "
     "update {name, view: {layout: table|board, sorts, filters, group_by}}; column {name, type, options}; "
-    "row {values: {column name or id: value}}; import {csv}. Types: " + ", ".join(DB_TYPES) + "."
+    "row {values: {column name or id: value}}; import {csv}. Types: " + ", ".join(DB_TYPES) + ". "
+    "Mermaid diagram in a page: put its source in description_html (tool `page`, create or update) as "
+    '<pre><code class="language-mermaid">flowchart LR\n  A --> B</code></pre>; the editor shows it as a diagram.'
 )
 
 LEGACY: dict[str, str] = {}
