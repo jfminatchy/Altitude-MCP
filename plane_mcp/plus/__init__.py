@@ -10,6 +10,6 @@ from __future__ import annotations
 
 from types import ModuleType
 
-from plane_mcp.plus import plus_cycle, plus_wiki, plus_work
+from plane_mcp.plus import plus_cycle, plus_project, plus_wiki, plus_work
 
-PLUS_RESOURCES: tuple[ModuleType, ...] = (plus_cycle, plus_wiki, plus_work)
+PLUS_RESOURCES: tuple[ModuleType, ...] = (plus_cycle, plus_wiki, plus_work, plus_project)
