@@ -21,7 +21,7 @@ MAX_ADVERTISED_TOOLS = 35  # strictest published client cap is 40 -- leave headr
 # plane-plus : au plus 4 outils regroupés (plus_cycle, plus_wiki, plus_work, plus_project),
 # avec leur propre budget de description (voir PATCHES.md, M3).
 PLUS_MAX_TOOLS = 4
-PLUS_BUDGET_CHARS = 20_000  # 4 outils regroupant une soixantaine d'actions (lots 1 à 9)
+PLUS_BUDGET_CHARS = 26_000  # 4 outils regroupant les actions des lots 1 à 12
 NAME_BUDGET = 46  # 64-char provider limit, less room for a client prefix
 UNMAPPED_BUDGET = 7  # retired tools that cannot be aliased; see the test for the shape
 
