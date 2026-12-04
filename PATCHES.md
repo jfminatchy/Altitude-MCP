@@ -19,7 +19,7 @@ Il va avec le fork plane-plus (`~/apps/plane-plus`).
 |---|---|---|
 | M1 | `plane_mcp/tools/registry.py` | 4 lignes après `RESOURCES` : `RESOURCES = RESOURCES + PLUS_RESOURCES` |
 | M2 | `tests/tools/conftest.py` | fixture `spy` : remplace `plus_request` des modules plus par un enregistreur (sans réseau) |
-| M3 | `tests/tools/test_conformance.py`, `tests/test_docs.py` | Les outils plane-plus suivent le catalogue officiel ; plafond de 4 outils `plus_*` et budget de description séparé (16 000 caractères) ; documentation dans `plane_mcp/plus/README.md` au lieu du README officiel |
+| M3 | `tests/tools/test_conformance.py`, `tests/test_docs.py` | Les outils plane-plus suivent le catalogue officiel ; plafond de 4 outils `plus_*` et budget de description séparé (20 000 caractères, relevé à la fusion des lots 7 et 9) ; documentation dans `plane_mcp/plus/README.md` au lieu du README officiel |
 
 ## Essai contre une instance plane-plus
 
