@@ -3,13 +3,18 @@
 Les jalons passent par l'outil officiel « milestone » et l'activation des mises à jour par
 « project » (update_features, project_updates) : le fork sert les chemins du SDK.
 
-plane-plus : outil regroupé des projets (lots 4 et 9).
+plane-plus : outil regroupé des projets (lots 4, 9 et 10).
 
 - Lot 9 : `intake_*` (formulaires publics et adresse e-mail qui alimentent la boîte Intake, origine d'une
   demande) et `customer_*` (champs du fork sur une fiche client, clients d'une tâche). Les fiches clients,
   leurs propriétés, leurs demandes et leurs tâches passent par les outils officiels `customer`,
   `customer_property` et `customer_request` (le fork sert les chemins du SDK) ; les demandes Intake
   elles-mêmes par l'outil officiel `intake`.
+- Lot 10 : `team_*` (équipes : aucun outil officiel), `initiative_overview` / `initiative_update_post`
+  (avancement agrégé, mises à jour), `dashboard_share` (partage, filtre par équipe), `release_*`
+  (changements, brouillon des notes, projets, commentaires, liens). Le reste passe par les outils
+  officiels `initiative`, `dashboard`, `release`, `release_label`, `release_tag` et `workspace`
+  (get_features), que le fork sert aux chemins du SDK.
 """
 
 from __future__ import annotations
@@ -23,7 +28,7 @@ from plane_mcp.plus.http import PlusError, plus_request, workspace_slug
 from plane_mcp.toolkit import Action, build_annotations, build_description, needs
 
 NAME = "plus_project"
-TITLE = "Projects: overview, updates, milestones, intake, customers (plane-plus)"
+TITLE = "Projects: overview, updates, intake, customers, teams, portfolio (plane-plus)"
 
 
 FORM_FIELDS = ("name", "description", "fields", "ask_priority", "default_priority", "success_message")
@@ -75,6 +80,20 @@ ACTIONS = (
         note="fork fields of a customer; requests from email_domains are linked to it",
     ),
     Action("customer_for_workitem", ("workitem_id",), note="customers linked to a work item", read=True),
+    # Lot 10 : portefeuille
+    Action("team_list", read=True),
+    Action("team_get", ("teamspace_id",), note="projects, active cycles, member load, open items", read=True),
+    Action("team_create", ("name",), ("lead_id", "member_ids", "project_ids", "description"), note="workspace admin"),
+    Action("team_update", ("teamspace_id",), ("name", "lead_id", "member_ids", "project_ids", "description")),
+    Action("team_delete", ("teamspace_id",), destructive=True),
+    Action("initiative_overview", ("initiative_id",), note="progress, projects, items, health", read=True),
+    Action("initiative_update_post", ("initiative_id", "status", "text")),
+    Action("dashboard_share", ("dashboard_id",), ("member_ids", "teamspace_id"), note="owner; team scopes it"),
+    Action("release_changes", ("release_id",), note="progress and work items", read=True),
+    Action("release_notes_draft", ("release_id",), note="HTML from done items, not saved", read=True),
+    Action("release_set_projects", ("release_id", "project_ids")),
+    Action("release_comment", ("release_id", "text")),
+    Action("release_link", ("release_id", "url"), ("name",)),
 )
 
 FOOTER = (
@@ -83,7 +102,8 @@ FOOTER = (
     " "
     "fields is a JSON array of {label, type: text|textarea|email|number|date|select, required, options}. "
     "default_priority: none, low, medium, high, urgent. email_domains: comma-separated domains. "
-    "Customers themselves: tools customer, customer_property, customer_request; intake items: tool intake."
+    "Customers themselves: tools customer, customer_property, customer_request; intake items: tool intake. "
+    "*_ids: comma-separated UUIDs. Initiatives, dashboards, releases: official tools."
 )
 
 LEGACY: dict[str, str] = {}
@@ -182,6 +202,73 @@ def _dispatch_a(action: str, a: dict[str, Any]) -> Any:
         if error := needs(action, comment_id=comment_id):
             return error
         return plus_request("DELETE", f"{update}/comments/{comment_id}/")
+    return f"Error: unknown action '{action}'."
+
+
+def _ids(raw: str | None) -> list[str] | None:
+    return None if raw is None else [part.strip() for part in raw.split(",") if part.strip()]
+
+
+def _dispatch_c(action: str, a: dict[str, Any]) -> Any:
+    """Lot 10 : routes api/plus/portfolio/."""
+    root = f"/api/plus/portfolio/workspaces/{workspace_slug()}"
+    team, initiative, release = a["teamspace_id"], a["initiative_id"], a["release_id"]
+    if action == "team_list":
+        return plus_request("GET", f"{root}/teamspaces/")
+    if action in ("team_create", "team_update"):
+        body = _given(
+            name=a["name"],
+            lead_id=a["lead_id"],
+            member_ids=_ids(a["member_ids"]),
+            project_ids=_ids(a["project_ids"]),
+            description_html=f"<p>{a['description']}</p>" if a["description"] else None,
+        )
+        if action == "team_create":
+            if error := needs(action, name=a["name"]):
+                return error
+            return plus_request("POST", f"{root}/teamspaces/", json=body)
+        if error := needs(action, teamspace_id=team):
+            return error
+        return plus_request("PATCH", f"{root}/teamspaces/{team}/", json=body)
+    if action in ("team_get", "team_delete"):
+        if error := needs(action, teamspace_id=team):
+            return error
+        if action == "team_delete":
+            return plus_request("DELETE", f"{root}/teamspaces/{team}/")
+        return plus_request("GET", f"{root}/teamspaces/{team}/overview/")
+    if action.startswith("initiative_"):
+        if error := needs(action, initiative_id=initiative):
+            return error
+        if action == "initiative_overview":
+            return plus_request("GET", f"{root}/initiatives/{initiative}/overview/")
+        if error := needs(action, status=a["status"], text=a["text"]):
+            return error
+        body = {"status": a["status"], "description": a["text"]}
+        return plus_request("POST", f"{root}/initiatives/{initiative}/updates/", json=body)
+    if action == "dashboard_share":
+        if error := needs(action, dashboard_id=a["dashboard_id"]):
+            return error
+        body = _given(shared_member_ids=_ids(a["member_ids"]), teamspace_id=team or None)
+        return plus_request("PATCH", f"{root}/dashboards/{a['dashboard_id']}/", json=body)
+    if error := needs(action, release_id=release):
+        return error
+    base = f"{root}/releases/{release}"
+    if action == "release_changes":
+        return plus_request("GET", f"{base}/work-items/")
+    if action == "release_notes_draft":
+        return plus_request("POST", f"{base}/changelog/")
+    if action == "release_set_projects":
+        if error := needs(action, project_ids=a["project_ids"]):
+            return error
+        return plus_request("PATCH", f"{base}/", json={"project_ids": _ids(a["project_ids"])})
+    if action == "release_comment":
+        if error := needs(action, text=a["text"]):
+            return error
+        return plus_request("POST", f"{base}/comments/", json={"comment_html": f"<p>{a['text']}</p>"})
+    if action == "release_link":
+        if error := needs(action, url=a["url"]):
+            return error
+        return plus_request("POST", f"{base}/links/", json=_given(url=a["url"], title=a["name"]))
     return f"Error: unknown action '{action}'."
 
 
@@ -298,11 +385,14 @@ ACTIONS_A = frozenset(
 )
 
 
+PORTFOLIO = ("team", "initiative", "dashboard", "release")
+
+
 def register(mcp: FastMCP) -> None:
     @mcp.tool(
         name=NAME,
         description=build_description(
-            "plane-plus project actions: states, overviews, updates, milestones, intake forms and email, customers.",
+            "plane-plus project actions: states, overviews, updates, intake, customers, teams, portfolio.",
             ACTIONS,
             FOOTER,
         ),
@@ -334,6 +424,19 @@ def register(mcp: FastMCP) -> None:
             "intake_requester",
             "customer_contact",
             "customer_for_workitem",
+            "team_list",
+            "team_get",
+            "team_create",
+            "team_update",
+            "team_delete",
+            "initiative_overview",
+            "initiative_update_post",
+            "dashboard_share",
+            "release_changes",
+            "release_notes_draft",
+            "release_set_projects",
+            "release_comment",
+            "release_link",
         ],
         project_id: str = "",
         module_id: str = "",
@@ -364,9 +467,19 @@ def register(mcp: FastMCP) -> None:
         contact_name: str | None = None,
         phone: str | None = None,
         email_domains: str | None = None,
+        teamspace_id: str = "",
+        initiative_id: str = "",
+        dashboard_id: str = "",
+        release_id: str = "",
+        lead_id: str | None = None,
+        member_ids: str | None = None,
+        project_ids: str | None = None,
+        url: str = "",
     ) -> Any:
         a = dict(locals())
         try:
-            return _dispatch_a(action, a) if action in ACTIONS_A else _dispatch_b(action, a)
+            if action in ACTIONS_A:
+                return _dispatch_a(action, a)
+            return _dispatch_c(action, a) if action.split("_")[0] in PORTFOLIO else _dispatch_b(action, a)
         except PlusError as exc:
             return f"Error: {exc}"
