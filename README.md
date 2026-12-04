@@ -28,7 +28,7 @@
 
 ---
 
-**Altitude-MCP** est le serveur [Model Context Protocol](https://modelcontextprotocol.io) d'[Altitude](https://github.com/jfminatchy/Altitude), la distribution auto-hébergée de Plane enrichie des fonctionnalités des offres payantes. Il donne à un assistant IA (Claude, Cursor, VS Code, ChatGPT…) les outils pour lire et gérer les projets, les tâches, les cycles, le wiki, les feuilles de temps, les clients ou les tableaux de bord.
+**Altitude-MCP** est le serveur [Model Context Protocol](https://modelcontextprotocol.io) d'[Altitude](https://github.com/jfminatchy/Altitude), la distribution auto-hébergée de Plane enrichie de 40 fonctionnalités. Il donne à un assistant IA (Claude, Cursor, VS Code, ChatGPT…) les outils pour lire et gérer les projets, les tâches, les cycles, le wiki, les feuilles de temps, les clients ou les tableaux de bord.
 
 Il reprend le serveur officiel [`plane-mcp-server`](https://github.com/makeplane/plane-mcp-server) et lui ajoute 4 outils regroupés pour les fonctionnalités propres à Altitude :
 
