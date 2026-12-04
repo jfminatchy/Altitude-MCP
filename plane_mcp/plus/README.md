@@ -20,3 +20,4 @@ avec toutes ses actions (vérifié par `tests/test_docs.py`) :
 |---|---|
 | `plus_cycle` | `list_active` · `start` · `stop` · `daily_progress` · `get_settings` · `update_settings` |
 | `plus_wiki` | `tree` · `project_tree` · `shared_with_me` · `children` · `breadcrumb` · `move` · `list_shares` · `share` · `unshare` |
+| `plus_work` | `timesheet_issue_logs` · `timesheet_log` · `timesheet_week` · `timesheet_project_week` · `timesheet_submit` · `timesheet_withdraw` · `timesheet_approvals` · `timesheet_submission` · `timesheet_approve` · `timesheet_reject` · `timesheet_reopen` · `export_kinds` · `export_create` · `export_list` · `export_status` · `export_download` |
