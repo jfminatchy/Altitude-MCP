@@ -4,6 +4,9 @@
   modèle, tâches récurrentes). La gestion des modèles eux-mêmes passe par l'outil officiel `template`.
 - Lot 3 : `timesheet_*` et `export_*` (temps passé daté ou pour un membre, semaines et leur validation,
   file d'export générique). La saisie simple passe par l'outil officiel `work_log`.
+- Lot 5 : `bulk_update`, `bulk_archive`, `bulk_delete` (modifications en masse, avec l'activité de chaque
+  tâche) et `dependency_graph` (dépendances d'un projet et contraintes de dates non respectées). Créer ou
+  supprimer une dépendance passe par l'outil officiel `workitem_relation` (le fork sert ses routes).
 """
 
 from __future__ import annotations
@@ -14,10 +17,10 @@ from typing import Any, Literal
 from fastmcp import FastMCP
 
 from plane_mcp.plus.http import PlusError, plus_request, workspace_slug
-from plane_mcp.toolkit import Action, build_annotations, build_description, needs
+from plane_mcp.toolkit import Action, build_annotations, build_description, coerce_list, needs
 
 NAME = "plus_work"
-TITLE = "Work items: templates, recurrence, time, exports (plane-plus)"
+TITLE = "Work items: templates, recurrence, time, exports, bulk (plane-plus)"
 
 ACTIONS = (
     # Lot 2 : modèles et récurrence
@@ -110,6 +113,28 @@ ACTIONS = (
     Action("export_list", (), ("kind",), read=True),
     Action("export_status", ("job_id",), read=True),
     Action("export_download", ("job_id",), note="15-minute link", read=True),
+    # Lot 5 : opérations en masse et dépendances
+    Action(
+        "bulk_update",
+        ("project_id", "workitem_ids"),
+        ("changes", "add", "remove", "all_or_none"),
+        note="same change on each work item, logged in its activity",
+    ),
+    Action("bulk_archive", ("project_id", "workitem_ids"), ("all_or_none",), note="completed or cancelled only"),
+    Action(
+        "bulk_delete",
+        ("project_id", "workitem_ids"),
+        ("all_or_none",),
+        note="members delete only their own",
+        destructive=True,
+    ),
+    Action(
+        "dependency_graph",
+        ("project_id",),
+        ("conflicts_only",),
+        note="dependencies with date conflicts",
+        read=True,
+    ),
 )
 
 FOOTER = (
@@ -123,6 +148,11 @@ FOOTER = (
     "duration in minutes; week/date YYYY-MM-DD (any day; default this week). Submitted or approved weeks "
     "are locked. approvals status: submitted (default), approved, rejected, all. Export kinds and formats come "
     "from export_kinds (time: worklogs, csv or xlsx); project_ids/user_ids comma-separated; params is JSON."
+    " "
+    "bulk_*: workitem_ids list (max 500). changes is a JSON object of fields to set (null clears): state_id, "
+    "priority, start_date, target_date, cycle_id, parent_id, estimate_point, name, or a full assignee_ids/"
+    "label_ids/module_ids list; add/remove are JSON objects of those three lists. Rows succeed or fail one by "
+    "one unless all_or_none. Create or remove dependencies with the workitem_relation tool."
 )
 
 LEGACY: dict[str, str] = {}
@@ -134,6 +164,44 @@ def _drop_empty(values: dict[str, Any]) -> dict[str, Any]:
 
 def _ids(value: str) -> list[str]:
     return [part.strip() for part in value.split(",") if part.strip()]
+
+
+def _json_object(value: Any, name: str) -> dict[str, Any] | None:
+    if value in (None, ""):
+        return None
+    if isinstance(value, dict):
+        return value
+    try:
+        data = json.loads(value)
+    except (TypeError, ValueError):
+        data = None
+    if not isinstance(data, dict):
+        raise ValueError(f"Error: {name} must be a JSON object.")
+    return data
+
+
+def _bulk(action: str, a: dict[str, Any]) -> Any:
+    """Lot 5 : routes api/plus/bulk/ (modifications en masse, graphe des dépendances)."""
+    name = "dependency_graph" if action == "dependency_graph" else f"bulk_{action}"
+    if error := needs(name, project_id=a["project_id"]):
+        return error
+    base = f"/api/plus/bulk/workspaces/{workspace_slug()}/projects/{a['project_id']}"
+    if action == "dependency_graph":
+        params = {"conflicts_only": "true"} if a["conflicts_only"] else None
+        return plus_request("GET", f"{base}/dependencies/", params=params)
+    ids = coerce_list(a["workitem_ids"])
+    if error := needs(name, workitem_ids=ids):
+        return error
+    body: dict[str, Any] = {"issue_ids": ids, "all_or_none": bool(a["all_or_none"])}
+    if action == "update":
+        try:
+            for key, field in (("set", "changes"), ("add", "add"), ("remove", "remove")):
+                value = _json_object(a[field], field)
+                if value is not None:
+                    body[key] = value
+        except ValueError as exc:
+            return str(exc)
+    return plus_request("POST", f"{base}/issues/bulk-{action}/", json=body)
 
 
 def _timesheet(action: str, a: dict[str, Any]) -> Any:
@@ -308,7 +376,10 @@ def register(mcp: FastMCP) -> None:
     @mcp.tool(
         name=NAME,
         description=build_description(
-            "plane-plus work item actions: templates, recurrence, time tracking, timesheets, exports.", ACTIONS, FOOTER
+            "plane-plus work item actions: templates, recurrence, time tracking, timesheets, exports, bulk "
+            "changes, dependencies.",
+            ACTIONS,
+            FOOTER,
         ),
         annotations=build_annotations(TITLE, ACTIONS),
     )
@@ -340,6 +411,10 @@ def register(mcp: FastMCP) -> None:
             "export_list",
             "export_status",
             "export_download",
+            "bulk_update",
+            "bulk_archive",
+            "bulk_delete",
+            "dependency_graph",
         ],
         project_id: str = "",
         workitem_id: str = "",
@@ -378,6 +453,12 @@ def register(mcp: FastMCP) -> None:
         occurrence_limit: int | None = None,
         due_in_days: int | None = None,
         is_active: bool | None = None,
+        workitem_ids: list[str] | None = None,
+        changes: str = "",
+        add: str = "",
+        remove: str = "",
+        all_or_none: bool = False,
+        conflicts_only: bool = False,
     ) -> Any:
         args = dict(locals())
         try:
@@ -386,6 +467,8 @@ def register(mcp: FastMCP) -> None:
                 return _timesheet(rest, args)
             if topic == "export":
                 return _export(rest, args)
+            if topic == "bulk" or action == "dependency_graph":
+                return _bulk(rest if topic == "bulk" else action, args)
             return _templates(action, args)
         except PlusError as exc:
             return f"Error: {exc}"
