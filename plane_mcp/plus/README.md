@@ -20,3 +20,4 @@ avec toutes ses actions (vérifié par `tests/test_docs.py`) :
 |---|---|
 | `plus_cycle` | `list_active` · `start` · `stop` · `daily_progress` · `get_settings` · `update_settings` |
 | `plus_wiki` | `tree` · `project_tree` · `shared_with_me` · `children` · `breadcrumb` · `move` · `list_shares` · `share` · `unshare` |
+| `plus_work` | `template_list` · `template_use` · `project_from_template` · `template_save_workitem` · `template_save_page` · `template_save_project` · `recurring_list` · `recurring_create` · `recurring_update` · `recurring_delete` |
