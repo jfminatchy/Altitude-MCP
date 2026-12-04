@@ -36,6 +36,8 @@ SAMPLES: dict[str, object] = {
     "workitem_identifier": "ENG-42",
     "kind": "workitem",
     "template_data": '{"name": "Spec"}',
+    # plane-plus lot 12 : objet JSON des actions database_* de plus_wiki
+    "data": '{"name": "Base"}',
     "chart_type": "BAR_CHART",
     "chart_model": "BASIC",
 }
