@@ -87,7 +87,9 @@ def register(mcp: FastMCP) -> None:
             if action == "start":
                 return plus_request("POST", f"{cycle}/start/")
             if action == "stop":
-                return plus_request("POST", f"{cycle}/stop/", json={"transfer_to_cycle_id": transfer_to_cycle_id or None})
+                return plus_request(
+                    "POST", f"{cycle}/stop/", json={"transfer_to_cycle_id": transfer_to_cycle_id or None}
+                )
             if action == "daily_progress":
                 return plus_request("GET", f"{cycle}/daily-progress/")
         except PlusError as exc:

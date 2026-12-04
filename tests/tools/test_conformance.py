@@ -18,6 +18,10 @@ from plane_mcp.toolkit.spec import action_names
 # Ratchets. Lowering these is routine; raising one is a design decision.
 LISTING_BUDGET_CHARS = 73_600
 MAX_ADVERTISED_TOOLS = 35  # strictest published client cap is 40 -- leave headroom
+# plane-plus : au plus 4 outils regroupés (plus_cycle, plus_wiki, plus_work, plus_project),
+# avec leur propre budget de description (voir PATCHES.md, M3).
+PLUS_MAX_TOOLS = 4
+PLUS_BUDGET_CHARS = 16_000
 NAME_BUDGET = 46  # 64-char provider limit, less room for a client prefix
 UNMAPPED_BUDGET = 7  # retired tools that cannot be aliased; see the test for the shape
 
@@ -70,6 +74,11 @@ CATALOGUE = [
     "view",
     "workitem_subscriber",
 ]
+
+# plane-plus : les outils du fork suivent le catalogue officiel (voir PATCHES.md, M3)
+from plane_mcp.plus import PLUS_RESOURCES as _PLUS  # noqa: E402
+
+CATALOGUE = CATALOGUE + [mod.NAME for mod in _PLUS]
 
 
 def test_resource_order_is_pinned(resource_modules):
@@ -213,15 +222,23 @@ def test_listing_is_deterministic(registered):
 
 
 def test_tool_count_is_within_client_caps(listing):
-    assert len(listing) <= MAX_ADVERTISED_TOOLS, (
+    from plane_mcp.plus import PLUS_RESOURCES
+
+    assert len(PLUS_RESOURCES) <= PLUS_MAX_TOOLS, "plane-plus : regrouper les actions dans les 4 outils plus_*"
+    assert len(listing) <= MAX_ADVERTISED_TOOLS + PLUS_MAX_TOOLS, (
         f"{len(listing)} tools advertised; the strictest published client cap is 40"
     )
 
 
 def test_listing_is_within_budget(listing):
     """Ratchet against re-bloat -- the surface growing back one merge at a time."""
-    payload = sum(len(json.dumps(tool, separators=(",", ":"))) for tool in listing)
+    from plane_mcp.plus import PLUS_RESOURCES
+
+    plus = {mod.NAME for mod in PLUS_RESOURCES}
+    payload = sum(len(json.dumps(tool, separators=(",", ":"))) for tool in listing if tool["name"] not in plus)
+    plus_payload = sum(len(json.dumps(tool, separators=(",", ":"))) for tool in listing if tool["name"] in plus)
     assert payload <= LISTING_BUDGET_CHARS, f"listing is {payload} chars"
+    assert plus_payload <= PLUS_BUDGET_CHARS, f"plane-plus listing is {plus_payload} chars"
 
 
 def test_alias_targets_all_resolve(aliases, registered):

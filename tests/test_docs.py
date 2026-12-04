@@ -25,13 +25,29 @@ BACKTICKED = re.compile(r"`([a-z_]+)`")
 @pytest.fixture(scope="module")
 def surface():
     """The catalogue and its registered tool names."""
+    from plane_mcp.plus import PLUS_RESOURCES
     from plane_mcp.tools import register_tools
     from plane_mcp.tools.registry import RESOURCES
 
     mcp = FastMCP("docs")
     register_tools(mcp, legacy_names=False)
     tools = asyncio.new_event_loop().run_until_complete(mcp.list_tools())
-    return RESOURCES, {tool.name for tool in tools}
+    # plane-plus : les outils du fork sont documentés dans plane_mcp/plus/README.md (voir PATCHES.md, M3).
+    plus = {mod.NAME for mod in PLUS_RESOURCES}
+    official = tuple(mod for mod in RESOURCES if mod.NAME not in plus)
+    return official, {tool.name for tool in tools} - plus
+
+
+def test_the_plus_readme_lists_every_plus_tool_and_action():
+    from plane_mcp.plus import PLUS_RESOURCES
+    from plane_mcp.toolkit.spec import action_names
+
+    text = (ROOT / "plane_mcp/plus/README.md").read_text()
+    rows = dict(re.findall(r"^\| `([a-z_]+)` \| (.+?) \|$", text, re.M))
+    assert sorted(rows) == sorted(mod.NAME for mod in PLUS_RESOURCES)
+    for mod in PLUS_RESOURCES:
+        documented = set(BACKTICKED.findall(rows[mod.NAME]))
+        assert documented == set(action_names(mod.ACTIONS)), f"{mod.NAME}: plane_mcp/plus/README.md à mettre à jour"
 
 
 def test_the_surface_readme_lists_every_tool_and_action(surface):

@@ -1,0 +1,22 @@
+# Outils MCP plane-plus
+
+Outils des fonctionnalités ajoutées par le fork plane-plus (`~/apps/plane-plus`).
+Ils appellent les routes `api/plus/...` avec la clé d'API (`PLANE_API_KEY` ou en-tête `x-api-key`).
+Les fonctionnalités que le SDK `plane-sdk` couvre déjà passent par les outils officiels.
+
+**Au plus 4 outils**, regroupés par domaine, pour rester sous le plafond des clients MCP (40 outils) :
+
+| Outil | Domaine | Lots |
+|---|---|---|
+| plus_cycle | cycles | 1 |
+| plus_wiki | pages et wiki | 6, 7, 8 |
+| plus_work | tâches : modèles, récurrence, temps passé, actions en masse | 2, 3, 5 |
+| plus_project | projets : pilotage, demandes entrantes, clients | 4, 9 |
+
+Le nom du fichier est celui de l'outil (`plane_mcp/plus/plus_work.py`). Une ligne par outil ci-dessous,
+avec toutes ses actions (vérifié par `tests/test_docs.py`) :
+
+| Outil | Actions |
+|---|---|
+| `plus_cycle` | `list_active` · `start` · `stop` · `daily_progress` · `get_settings` · `update_settings` |
+| `plus_wiki` | `tree` · `project_tree` · `shared_with_me` · `children` · `breadcrumb` · `move` · `list_shares` · `share` · `unshare` |

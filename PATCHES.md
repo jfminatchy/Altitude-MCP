@@ -8,7 +8,7 @@ Il va avec le fork plane-plus (`~/apps/plane-plus`).
 - Fonctionnalité déjà couverte par le SDK `plane-sdk` (et donc par un outil officiel) :
   le serveur plane-plus sert la **même route et le même format** ; l'outil officiel
   marche tel quel, rien à ajouter ici.
-- Fonctionnalité propre à plane-plus : un module `plane_mcp/plus/<nom>.py`
+- Fonctionnalité propre à plane-plus : une action dans l'un des **4 outils regroupés** (`plus_cycle`, `plus_wiki`, `plus_work`, `plus_project`, fichier `plane_mcp/plus/<outil>.py`, voir `plane_mcp/plus/README.md`)
   (mêmes conventions que `plane_mcp/tools/` : NAME, TITLE, ACTIONS, LEGACY, register),
   ajouté à `PLUS_RESOURCES` dans `plane_mcp/plus/__init__.py`. Il appelle
   `api/plus/...` avec `plus_request` (clé d'API obligatoire).
@@ -19,6 +19,7 @@ Il va avec le fork plane-plus (`~/apps/plane-plus`).
 |---|---|---|
 | M1 | `plane_mcp/tools/registry.py` | 4 lignes après `RESOURCES` : `RESOURCES = RESOURCES + PLUS_RESOURCES` |
 | M2 | `tests/tools/conftest.py` | fixture `spy` : remplace `plus_request` des modules plus par un enregistreur (sans réseau) |
+| M3 | `tests/tools/test_conformance.py`, `tests/test_docs.py` | Les outils plane-plus suivent le catalogue officiel ; plafond de 4 outils `plus_*` et budget de description séparé (16 000 caractères) ; documentation dans `plane_mcp/plus/README.md` au lieu du README officiel |
 
 ## Essai contre une instance plane-plus
 
