@@ -189,7 +189,8 @@ def _bulk(action: str, a: dict[str, Any]) -> Any:
     if action == "dependency_graph":
         params = {"conflicts_only": "true"} if a["conflicts_only"] else None
         return plus_request("GET", f"{base}/dependencies/", params=params)
-    ids = coerce_list(a["workitem_ids"])
+    # Liste, liste JSON ou identifiants séparés par des virgules (même dans un seul élément).
+    ids = [part for item in coerce_list(a["workitem_ids"]) or [] for part in coerce_list(item) or []]
     if error := needs(name, workitem_ids=ids):
         return error
     body: dict[str, Any] = {"issue_ids": ids, "all_or_none": bool(a["all_or_none"])}
