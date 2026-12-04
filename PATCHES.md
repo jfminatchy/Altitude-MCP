@@ -24,6 +24,7 @@ Il va avec [Altitude](https://github.com/jfminatchy/Altitude).
 | M5 | `tests/test_docs.py` | Le nombre d'outils et d'opérations est cherché en français (« outils officiels », « opérations ») dans le README d'Altitude-MCP |
 | M6 | `pyproject.toml`, `uv.lock` | Paquet `altitude-mcp`, commande `altitude-mcp` (la commande `plane-mcp-server` reste) |
 | M7 | `README.md` | Remplacé par celui d'Altitude-MCP ; le README des outils officiels (`plane_mcp/tools/README.md`) est intact |
+| M8 | `plane_mcp/auth/plane_header_auth_provider.py` | Validation de la clé d'en-tête par `plane_mcp/plus/key_cache.py` : pas de revalidation pendant `PLANE_API_KEY_CACHE_SECONDS` (300 s), un 429 sur une clé déjà validée est accepté au lieu de renvoyer « 401 invalid_token », une clé refusée (401/403) est oubliée |
 
 ## Essai contre une instance plane-plus
 

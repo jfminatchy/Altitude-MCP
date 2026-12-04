@@ -6,6 +6,8 @@ from fastmcp.server.auth import TokenVerifier
 from fastmcp.server.auth.auth import AccessToken
 from fastmcp.utilities.logging import get_logger
 
+from plane_mcp.plus import key_cache  # plane-plus : mémoire des clés validées
+
 logger = get_logger(__name__)
 
 DEFAULT_PLANE_BASE_URL = "https://api.plane.so"
@@ -23,6 +25,10 @@ class PlaneHeaderAuthProvider(TokenVerifier):
         )
         user_url = f"{base_url}/api/v1/users/me/"
 
+        # plane-plus : clé déjà validée récemment, pas de requête (voir plane_mcp/plus/key_cache.py)
+        if key_cache.is_fresh(token):
+            return True
+
         try:
             async with httpx.AsyncClient(timeout=self.timeout_seconds) as client:
                 response = await client.get(
@@ -32,9 +38,19 @@ class PlaneHeaderAuthProvider(TokenVerifier):
                         "Content-Type": "application/json",
                     },
                 )
+                # plane-plus : une limite de débit atteinte (429) ne révoque pas une clé déjà validée
+                if response.status_code == 429:
+                    if key_cache.known_good(token):
+                        logger.warning("API key rate limited (429): key validated earlier, request accepted")
+                        return True
+                    logger.warning("API key rate limited (429) before its first validation: retry shortly")
+                    return False
                 if response.status_code != 200:
                     logger.warning("API key validation failed: %s", response.status_code)
+                    if response.status_code in (401, 403):
+                        key_cache.forget(token)  # plane-plus
                     return False
+                key_cache.remember(token)  # plane-plus
                 return True
         except httpx.RequestError as e:
             logger.warning("API key validation request failed: %s", e)
