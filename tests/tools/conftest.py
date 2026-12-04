@@ -86,6 +86,18 @@ def spy(monkeypatch):
     for mod in RESOURCES:
         if hasattr(mod, "get_plane_client_context"):
             monkeypatch.setattr(mod, "get_plane_client_context", lambda: (client, "acme"))
+    # plane-plus : les outils plus_* appellent api/plus/ en HTTP (plus_request), pas le SDK.
+    # L'appel est enregistré comme un appel au SDK, sans réseau (voir PATCHES.md, M2).
+    from ._spyclient import Call
+
+    def plus_request(method, path, **kwargs):
+        client.recorder.calls.append(Call(f"plus.{method} {path}", kwargs))
+        return {}
+
+    for mod in RESOURCES:
+        if hasattr(mod, "plus_request"):
+            monkeypatch.setattr(mod, "plus_request", plus_request)
+            monkeypatch.setattr(mod, "workspace_slug", lambda: "acme")
     return client
 
 
