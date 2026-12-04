@@ -103,3 +103,12 @@ def test_no_document_offers_a_tool_surface_choice():
         if "PLANE_MCP_TOOLS_VERSION" in text:
             stale.append(f"{name} still documents PLANE_MCP_TOOLS_VERSION")
     assert not stale, "\n  ".join(stale)
+
+
+def test_mermaid_diagrams_are_documented_for_assistants():
+    """plane-plus : un assistant doit savoir écrire un diagramme Mermaid dans une page (outil `page`)."""
+    from plane_mcp.plus import plus_wiki
+
+    block = '<pre><code class="language-mermaid">'
+    assert block in plus_wiki.FOOTER
+    assert "language-mermaid" in (ROOT / "plane_mcp/plus/README.md").read_text()

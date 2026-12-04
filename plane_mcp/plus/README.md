@@ -13,6 +13,16 @@ Les fonctionnalités que le SDK `plane-sdk` couvre déjà passent par les outils
 | plus_work | tâches : modèles, récurrence, temps passé, actions en masse | 2, 3, 5 |
 | plus_project | projets : pilotage, demandes entrantes, clients, équipes, portefeuille, journal d'audit, automatisations, GitHub | 4, 9, 10, 11 |
 
+**Diagrammes Mermaid dans une page** : pas d'action dédiée. Le source s'écrit dans `description_html`
+(outil officiel `page`, `create` ou `update`) en bloc de code `language-mermaid` ; l'éditeur l'affiche
+en diagramme et l'API le relit tel quel :
+
+```html
+<pre><code class="language-mermaid">flowchart LR
+  A[Demande] --> B{Validée ?}
+  B -->|Oui| C[Livraison]</code></pre>
+```
+
 Le nom du fichier est celui de l'outil (`plane_mcp/plus/plus_work.py`). Une ligne par outil ci-dessous,
 avec toutes ses actions (vérifié par `tests/test_docs.py`) :
 
