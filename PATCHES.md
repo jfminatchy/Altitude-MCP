@@ -18,6 +18,7 @@ Il va avec le fork plane-plus (`~/apps/plane-plus`).
 | # | Fichier | Ce qui change |
 |---|---|---|
 | M1 | `plane_mcp/tools/registry.py` | 4 lignes après `RESOURCES` : `RESOURCES = RESOURCES + PLUS_RESOURCES` |
+| M2 | `tests/tools/conftest.py` | fixture `spy` : remplace `plus_request` des modules plus par un enregistreur (sans réseau) |
 
 ## Essai contre une instance plane-plus
 
