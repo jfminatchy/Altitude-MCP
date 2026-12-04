@@ -1,7 +1,7 @@
-# plane-plus-mcp : modifications du serveur MCP officiel
+# Altitude-MCP : modifications du serveur MCP officiel
 
-Fork de makeplane/plane-mcp-server (tag v0.3.7, remote `upstream`), branche `plus`.
-Il va avec le fork plane-plus (`~/apps/plane-plus`).
+Fork de makeplane/plane-mcp-server (tag v0.3.7, remote `upstream`), branche `main` du dépôt `jfminatchy/Altitude-MCP`.
+Il va avec [Altitude](https://github.com/jfminatchy/Altitude).
 
 ## Principe
 
@@ -21,6 +21,9 @@ Il va avec le fork plane-plus (`~/apps/plane-plus`).
 | M2 | `tests/tools/conftest.py` | fixture `spy` : remplace `plus_request` des modules plus par un enregistreur (sans réseau) |
 | M3 | `tests/tools/test_conformance.py`, `tests/test_docs.py` | Les outils plane-plus suivent le catalogue officiel ; plafond de 4 outils `plus_*` et budget de description séparé (26 000 caractères, relevé à la fusion des lots 7 et 9 puis des lots 10 à 12) ; documentation dans `plane_mcp/plus/README.md` au lieu du README officiel |
 | M4 | `tests/tools/test_dispatch.py` | Une ligne `SAMPLES` pour le paramètre `data` des actions `database_*` (lot 12) |
+| M5 | `tests/test_docs.py` | Le nombre d'outils et d'opérations est cherché en français (« outils officiels », « opérations ») dans le README d'Altitude-MCP |
+| M6 | `pyproject.toml`, `uv.lock` | Paquet `altitude-mcp`, commande `altitude-mcp` (la commande `plane-mcp-server` reste) |
+| M7 | `README.md` | Remplacé par celui d'Altitude-MCP ; le README des outils officiels (`plane_mcp/tools/README.md`) est intact |
 
 ## Essai contre une instance plane-plus
 
@@ -28,3 +31,14 @@ Il va avec le fork plane-plus (`~/apps/plane-plus`).
 export PLANE_API_KEY=<clé> PLANE_BASE_URL=http://localhost:8000 PLANE_WORKSPACE_SLUG=demo
 uv run python scripts/plus_smoke.py plus_cycle '{"action": "list_active"}'
 ```
+
+## Monter de version
+
+```bash
+git fetch upstream --tags
+git merge vX.Y.Z      # branche publique : fusion, jamais de rebase
+# conflits possibles : lignes M1 à M7 ; README.md et uv.lock : garder les nôtres puis relancer `uv lock`
+uv run pytest -q
+```
+
+Le push sur `main` lance `.github/workflows/altitude-mcp-image.yml` : tests, puis image `ghcr.io/jfminatchy/altitude-mcp` (amd64 et arm64).

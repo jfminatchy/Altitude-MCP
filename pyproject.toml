@@ -1,7 +1,7 @@
 [project]
-name = "plane-mcp-server"
+name = "altitude-mcp"
 version = "0.3.7"
-description = "A Model Context Protocol server for Plane integration"
+description = "Serveur MCP d'Altitude (dérivé de plane-mcp-server) : outils de Plane et des extensions Altitude"
 readme = "README.md"
 requires-python = ">=3.11"
 license = {text = "MIT"}
@@ -33,6 +33,7 @@ dev = [
 ]
 
 [project.scripts]
+altitude-mcp = "plane_mcp.__main__:main"
 plane-mcp-server = "plane_mcp.__main__:main"
 
 [build-system]

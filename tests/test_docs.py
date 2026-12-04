@@ -74,8 +74,9 @@ def test_the_main_readme_states_the_real_tool_count(surface):
     resources, registered = surface
     text = (ROOT / "README.md").read_text()
     actions = sum(len(action_names(mod.ACTIONS)) for mod in resources)
-    assert f"**{len(registered)} tools**" in text, f"the README does not say {len(registered)} tools"
-    assert f"{actions} operations" in text, f"the README does not say {actions} operations"
+    # plane-plus : README d'Altitude-MCP en français (voir PATCHES.md, M5).
+    assert f"**{len(registered)} outils officiels**" in text, f"the README does not say {len(registered)} tools"
+    assert f"{actions} opérations" in text, f"the README does not say {actions} operations"
 
 
 def test_the_documented_env_vars_exist():
