@@ -12,10 +12,14 @@ réel) et diagrammes Draw.io d'une page. Les liens page ↔ tâche passent par l
 Lot 8 : recherche plein texte dans le contenu des pages (wiki et projets), statistiques de
 consultation d'une page et de l'espace, export de pages (Markdown, HTML, PDF en zip) par la file
 d'export du lot 3 (suivi et téléchargement : actions `export_status` / `export_download` de plus_work).
+
+Lot 12 : bases de données dans les pages (actions database_*) : un tableau typé rattaché à une page,
+avec les droits de la page ; colonnes, lignes, vue (tri, filtres, colonnes), import / export CSV.
 """
 
 from __future__ import annotations
 
+import json
 from typing import Any, Literal
 
 from fastmcp import FastMCP
@@ -30,6 +34,8 @@ MEMBER_ACCESS = ("view", "comment", "edit")
 SCOPES = ("all", "wiki", "projects")
 EXPORT_SCOPES = ("page", "collection", "project", "wiki")
 EXPORT_FORMATS = ("md", "html", "pdf")
+# « workitem » : vocabulaire du MCP ; le serveur l'accepte comme le type work_item.
+DB_TYPES = ("text", "number", "date", "checkbox", "select", "multi_select", "person", "workitem", "url")
 
 ACTIONS = (
     Action("tree", (), ("archived",), note="wiki pages you can open, with parent_id and collection_id", read=True),
@@ -67,6 +73,18 @@ ACTIONS = (
         ("page_id", "collection_id", "project_id", "skip_children", "archived"),
         note="zip queued; then plus_work export_status/export_download",
     ),
+    # Lot 12
+    Action("database_list", ("page_id",), note="databases of a page", read=True),
+    Action("database_get", ("database_id",), note="columns, rows, view", read=True),
+    Action("database_create", ("page_id",), ("data",)),
+    Action("database_update", ("database_id", "data")),
+    Action("database_delete", ("database_id",), destructive=True),
+    Action("database_column", ("database_id", "data"), ("item_id",), note="adds, or updates item_id"),
+    Action("database_column_delete", ("database_id", "item_id"), destructive=True),
+    Action("database_row", ("database_id", "data"), ("item_id",), note="adds, or updates item_id"),
+    Action("database_row_delete", ("database_id", "item_id"), destructive=True),
+    Action("database_export", ("database_id",), note="CSV text", read=True),
+    Action("database_import", ("database_id", "data"), note="appends CSV rows"),
 )
 
 FOOTER = (
@@ -75,7 +93,10 @@ FOOTER = (
     "A share only adds rights. Project page shares need a project member. "
     "Create, nest at creation and file wiki pages with the `page` and `collection` tools. "
     f"scope: {', '.join(SCOPES)}. export_scope: {', '.join(EXPORT_SCOPES)}; "
-    f"export_format: {', '.join(EXPORT_FORMATS)}."
+    f"export_format: {', '.join(EXPORT_FORMATS)}. "
+    "database data (JSON object): create {name, columns: [{name, type, options}], rows} or {name, csv}; "
+    "update {name, view: {layout: table|board, sorts, filters, group_by}}; column {name, type, options}; "
+    "row {values: {column name or id: value}}; import {csv}. Types: " + ", ".join(DB_TYPES) + "."
 )
 
 LEGACY: dict[str, str] = {}
@@ -129,6 +150,44 @@ def _lot8(action: str, a: dict[str, Any]) -> Any:
     )
 
 
+def _database(action: str, database_id: str, page_id: str, item_id: str, raw: str) -> Any:
+    """Lot 12 : bases de données dans les pages. Le serveur valide les types et les valeurs."""
+    on_page = action in ("database_list", "database_create")
+    if error := (needs(action, page_id=page_id) if on_page else needs(action, database_id=database_id)):
+        return error
+    if action in ("database_update", "database_column", "database_row", "database_import"):
+        if error := needs(action, data=raw):
+            return error
+    if action in ("database_column_delete", "database_row_delete"):
+        if error := needs(action, item_id=item_id):
+            return error
+    try:
+        data = json.loads(raw) if raw else {}
+    except ValueError:
+        data = None
+    if not isinstance(data, dict):
+        return "Error: data must be a JSON object."
+    if on_page:
+        path = f"/api/plus/pagedb/workspaces/{workspace_slug()}/pages/{page_id}/databases/"
+        return plus_request("GET", path) if action == "database_list" else plus_request("POST", path, json=data)
+    base = f"/api/plus/pagedb/workspaces/{workspace_slug()}/databases/{database_id}/"
+    if action == "database_export":
+        return plus_request("GET", f"{base}export/", params={"format": "json"})
+    kind = "columns" if "column" in action else "rows"
+    routes: dict[str, tuple[str, str]] = {
+        "database_get": ("GET", base),
+        "database_update": ("PATCH", base),
+        "database_delete": ("DELETE", base),
+        "database_column": ("PATCH", f"{base}columns/{item_id}/") if item_id else ("POST", f"{base}columns/"),
+        "database_row": ("PATCH", f"{base}rows/{item_id}/") if item_id else ("POST", f"{base}rows/"),
+        "database_column_delete": ("DELETE", f"{base}{kind}/{item_id}/"),
+        "database_row_delete": ("DELETE", f"{base}{kind}/{item_id}/"),
+        "database_import": ("POST", f"{base}import/"),
+    }
+    method, path = routes[action]
+    return plus_request(method, path, json=data if method in ("POST", "PATCH") else None)
+
+
 def register(mcp: FastMCP) -> None:
     @mcp.tool(
         name=NAME,
@@ -156,6 +215,17 @@ def register(mcp: FastMCP) -> None:
             "page_stats",
             "space_stats",
             "export_pages",
+            "database_list",
+            "database_get",
+            "database_create",
+            "database_update",
+            "database_delete",
+            "database_column",
+            "database_column_delete",
+            "database_row",
+            "database_row_delete",
+            "database_export",
+            "database_import",
         ],
         page_id: str = "",
         parent_id: str = "",
@@ -175,10 +245,15 @@ def register(mcp: FastMCP) -> None:
         export_scope: str = "",
         export_format: str = "",
         skip_children: bool = False,
+        database_id: str = "",
+        item_id: str = "",
+        data: str = "",
     ) -> Any:
         if error := one_of("member_access", member_access, MEMBER_ACCESS):
             return error
         try:
+            if action.startswith("database_"):
+                return _database(action, database_id, page_id, item_id, data)
             if action in ("search", "page_stats", "space_stats", "export_pages"):
                 args = {
                     "query": query,
