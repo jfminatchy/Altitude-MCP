@@ -1,4 +1,4 @@
-"""plane-plus lots 6 et 7 : ce que les outils officiels `page` et `collection` ne couvrent pas.
+"""plane-plus lots 6, 7 et 8 : ce que les outils officiels `page` et `collection` ne couvrent pas.
 
 Les pages d'espace (wiki), leurs sous-pages à la création et les collections passent par les
 outils officiels : le fork sert les routes du SDK (api/v1/workspaces/<slug>/pages/ et
@@ -8,6 +8,10 @@ le fil d'Ariane et le partage d'une page avec des personnes précises.
 Lot 7 : historique des versions (liste, contenu, comparaison, restauration par le serveur temps
 réel) et diagrammes Draw.io d'une page. Les liens page ↔ tâche passent par l'outil officiel `page`
 (list_workitem_pages, attach_to_workitem, detach_from_workitem), servis par le fork.
+
+Lot 8 : recherche plein texte dans le contenu des pages (wiki et projets), statistiques de
+consultation d'une page et de l'espace, export de pages (Markdown, HTML, PDF en zip) par la file
+d'export du lot 3 (suivi et téléchargement : actions `export_status` / `export_download` de plus_work).
 """
 
 from __future__ import annotations
@@ -20,9 +24,12 @@ from plane_mcp.plus.http import PlusError, plus_request, workspace_slug
 from plane_mcp.toolkit import Action, build_annotations, build_description, needs, one_of
 
 NAME = "plus_wiki"
-TITLE = "Wiki tree and page shares (plane-plus)"
+TITLE = "Wiki tree, shares, versions, search, stats, exports (plane-plus)"
 
 MEMBER_ACCESS = ("view", "comment", "edit")
+SCOPES = ("all", "wiki", "projects")
+EXPORT_SCOPES = ("page", "collection", "project", "wiki")
+EXPORT_FORMATS = ("md", "html", "pdf")
 
 ACTIONS = (
     Action("tree", (), ("archived",), note="wiki pages you can open, with parent_id and collection_id", read=True),
@@ -50,13 +57,25 @@ ACTIONS = (
     ),
     Action("diagram_list", ("page_id",), note="Draw.io diagram revisions, in_page marks the shown ones", read=True),
     Action("diagram_get", ("diagram_id",), note="a diagram revision with its draw.io XML", read=True),
+    # Lot 8
+    Action("search", ("query",), ("scope", "project_id", "archived"), note="full text, ranked, highlighted", read=True),
+    Action("page_stats", ("page_id",), ("days",), note="views per day, readers, contributors", read=True),
+    Action("space_stats", (), ("days", "orphan_days", "scope", "project_id"), note="most read, orphans", read=True),
+    Action(
+        "export_pages",
+        ("export_scope", "export_format"),
+        ("page_id", "collection_id", "project_id", "skip_children", "archived"),
+        note="zip queued; then plus_work export_status/export_download",
+    ),
 )
 
 FOOTER = (
     "page_id is any page you can open, wiki or project. "
     f"member_access is one of: {', '.join(MEMBER_ACCESS)}; comment reads like view. "
     "A share only adds rights. Project page shares need a project member. "
-    "Create, nest at creation and file wiki pages with the `page` and `collection` tools."
+    "Create, nest at creation and file wiki pages with the `page` and `collection` tools. "
+    f"scope: {', '.join(SCOPES)}. export_scope: {', '.join(EXPORT_SCOPES)}; "
+    f"export_format: {', '.join(EXPORT_FORMATS)}."
 )
 
 LEGACY: dict[str, str] = {}
@@ -68,6 +87,46 @@ def _wiki(suffix: str) -> str:
 
 def _editor(suffix: str) -> str:
     return f"/api/plus/editor/workspaces/{workspace_slug()}/{suffix}"
+
+
+def _pagesearch(suffix: str) -> str:
+    return f"/api/plus/pagesearch/workspaces/{workspace_slug()}/{suffix}"
+
+
+def _lot8(action: str, a: dict[str, Any]) -> Any:
+    """Lot 8 : recherche, statistiques, export de pages. Le serveur valide export_scope et export_format."""
+    if error := one_of("scope", a["scope"], SCOPES):
+        return error
+    if action == "search":
+        if error := needs(action, query=a["query"]):
+            return error
+        params = {"q": a["query"], "scope": a["scope"] or "all", "include_archived": a["archived"]}
+        if a["project_id"]:
+            params["project_id"] = a["project_id"]
+        return plus_request("GET", _pagesearch("search/"), params=params)
+    if action == "space_stats":
+        params = {"days": a["days"] or 30, "orphan_days": a["orphan_days"] or 90, "scope": a["scope"] or "all"}
+        if a["project_id"]:
+            params["project_id"] = a["project_id"]
+        return plus_request("GET", _pagesearch("stats/"), params=params)
+    if action == "page_stats":
+        if error := needs(action, page_id=a["page_id"]):
+            return error
+        return plus_request("GET", _pagesearch(f"pages/{a['page_id']}/stats/"), params={"days": a["days"] or 30})
+    # export_pages
+    if error := needs(action, export_scope=a["export_scope"], export_format=a["export_format"]):
+        return error
+    params: dict[str, Any] = {"scope": a["export_scope"], "include_archived": a["archived"]}
+    for key in ("page_id", "collection_id", "project_id"):
+        if a[key]:
+            params[key] = a[key]
+    if a["export_scope"] == "page":
+        params["include_children"] = not a["skip_children"]
+    return plus_request(
+        "POST",
+        f"/api/plus/exports/workspaces/{workspace_slug()}/jobs/",
+        json={"kind": "pages", "format": a["export_format"], "params": params},
+    )
 
 
 def register(mcp: FastMCP) -> None:
@@ -93,6 +152,10 @@ def register(mcp: FastMCP) -> None:
             "version_restore",
             "diagram_list",
             "diagram_get",
+            "search",
+            "page_stats",
+            "space_stats",
+            "export_pages",
         ],
         page_id: str = "",
         parent_id: str = "",
@@ -104,10 +167,33 @@ def register(mcp: FastMCP) -> None:
         version_id: str = "",
         against_version_id: str = "",
         diagram_id: str = "",
+        query: str = "",
+        scope: str = "",
+        days: int = 0,
+        orphan_days: int = 0,
+        collection_id: str = "",
+        export_scope: str = "",
+        export_format: str = "",
+        skip_children: bool = False,
     ) -> Any:
         if error := one_of("member_access", member_access, MEMBER_ACCESS):
             return error
         try:
+            if action in ("search", "page_stats", "space_stats", "export_pages"):
+                args = {
+                    "query": query,
+                    "scope": scope,
+                    "project_id": project_id,
+                    "archived": archived,
+                    "days": days,
+                    "orphan_days": orphan_days,
+                    "page_id": page_id,
+                    "collection_id": collection_id,
+                    "export_scope": export_scope,
+                    "export_format": export_format,
+                    "skip_children": skip_children,
+                }
+                return _lot8(action, args)
             if action == "tree":
                 return plus_request("GET", _wiki("tree/"), params={"archived": "true" if archived else "false"})
             if action == "shared_with_me":
