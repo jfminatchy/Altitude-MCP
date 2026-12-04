@@ -1,9 +1,13 @@
-"""plane-plus lot 6 : ce que les outils officiels `page` et `collection` ne couvrent pas.
+"""plane-plus lots 6 et 7 : ce que les outils officiels `page` et `collection` ne couvrent pas.
 
 Les pages d'espace (wiki), leurs sous-pages à la création et les collections passent par les
 outils officiels : le fork sert les routes du SDK (api/v1/workspaces/<slug>/pages/ et
 collections/). Cet outil ajoute le déplacement d'une page sous une autre, l'arborescence,
 le fil d'Ariane et le partage d'une page avec des personnes précises.
+
+Lot 7 : historique des versions (liste, contenu, comparaison, restauration par le serveur temps
+réel) et diagrammes Draw.io d'une page. Les liens page ↔ tâche passent par l'outil officiel `page`
+(list_workitem_pages, attach_to_workitem, detach_from_workitem), servis par le fork.
 """
 
 from __future__ import annotations
@@ -30,6 +34,22 @@ ACTIONS = (
     Action("list_shares", ("page_id",), read=True),
     Action("share", ("page_id", "user_id", "member_access"), note="adds or updates a share"),
     Action("unshare", ("page_id", "share_id"), note="share_id comes from list_shares", destructive=True),
+    Action("version_list", ("page_id",), note="saved versions, newest first, with author", read=True),
+    Action("version_get", ("page_id", "version_id"), note="a version's HTML", read=True),
+    Action(
+        "version_compare",
+        ("page_id", "version_id"),
+        ("against_version_id",),
+        note="block diff from the version to the current page (or to against_version_id)",
+        read=True,
+    ),
+    Action(
+        "version_restore",
+        ("page_id", "version_id"),
+        note="live editors get it at once; the previous content stays in the history",
+    ),
+    Action("diagram_list", ("page_id",), note="Draw.io diagram revisions, in_page marks the shown ones", read=True),
+    Action("diagram_get", ("diagram_id",), note="a diagram revision with its draw.io XML", read=True),
 )
 
 FOOTER = (
@@ -44,6 +64,10 @@ LEGACY: dict[str, str] = {}
 
 def _wiki(suffix: str) -> str:
     return f"/api/plus/wiki/workspaces/{workspace_slug()}/{suffix}"
+
+
+def _editor(suffix: str) -> str:
+    return f"/api/plus/editor/workspaces/{workspace_slug()}/{suffix}"
 
 
 def register(mcp: FastMCP) -> None:
@@ -63,6 +87,12 @@ def register(mcp: FastMCP) -> None:
             "list_shares",
             "share",
             "unshare",
+            "version_list",
+            "version_get",
+            "version_compare",
+            "version_restore",
+            "diagram_list",
+            "diagram_get",
         ],
         page_id: str = "",
         parent_id: str = "",
@@ -71,6 +101,9 @@ def register(mcp: FastMCP) -> None:
         share_id: str = "",
         member_access: str = "",
         archived: bool = False,
+        version_id: str = "",
+        against_version_id: str = "",
+        diagram_id: str = "",
     ) -> Any:
         if error := one_of("member_access", member_access, MEMBER_ACCESS):
             return error
@@ -83,8 +116,26 @@ def register(mcp: FastMCP) -> None:
                 if error := needs(action, project_id=project_id):
                     return error
                 return plus_request("GET", _wiki(f"projects/{project_id}/page-tree/"))
+            if action == "diagram_get":
+                if error := needs(action, diagram_id=diagram_id):
+                    return error
+                return plus_request("GET", _editor(f"diagrams/{diagram_id}/"))
             if error := needs(action, page_id=page_id):
                 return error
+            if action == "version_list":
+                return plus_request("GET", _editor(f"pages/{page_id}/versions/"))
+            if action == "diagram_list":
+                return plus_request("GET", _editor(f"pages/{page_id}/diagrams/"))
+            if action.startswith("version_"):
+                if error := needs(action, version_id=version_id):
+                    return error
+                version = _editor(f"pages/{page_id}/versions/{version_id}/")
+                if action == "version_get":
+                    return plus_request("GET", version)
+                if action == "version_compare":
+                    params = {"against": against_version_id} if against_version_id else None
+                    return plus_request("GET", version + "compare/", params=params)
+                return plus_request("POST", version + "restore/")
             page = _wiki(f"pages/{page_id}/")
             if action == "children":
                 return plus_request("GET", page + "children/")
