@@ -88,6 +88,11 @@ RESOURCES: tuple[ModuleType, ...] = (
     workitem_subscriber,
 )
 
+# plane-plus : outils des fonctionnalités ajoutées par le fork (voir PATCHES.md)
+from plane_mcp.plus import PLUS_RESOURCES  # noqa: E402
+
+RESOURCES = RESOURCES + PLUS_RESOURCES
+
 
 def action_arguments() -> dict[str, dict[str, frozenset[str]]]:
     """Tool name -> action name -> the arguments that action accepts."""

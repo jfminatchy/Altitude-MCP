@@ -1,0 +1,27 @@
+# plane-plus-mcp : modifications du serveur MCP officiel
+
+Fork de makeplane/plane-mcp-server (tag v0.3.7, remote `upstream`), branche `plus`.
+Il va avec le fork plane-plus (`~/apps/plane-plus`).
+
+## Principe
+
+- Fonctionnalité déjà couverte par le SDK `plane-sdk` (et donc par un outil officiel) :
+  le serveur plane-plus sert la **même route et le même format** ; l'outil officiel
+  marche tel quel, rien à ajouter ici.
+- Fonctionnalité propre à plane-plus : un module `plane_mcp/plus/<nom>.py`
+  (mêmes conventions que `plane_mcp/tools/` : NAME, TITLE, ACTIONS, LEGACY, register),
+  ajouté à `PLUS_RESOURCES` dans `plane_mcp/plus/__init__.py`. Il appelle
+  `api/plus/...` avec `plus_request` (clé d'API obligatoire).
+
+## Modifications du code officiel
+
+| # | Fichier | Ce qui change |
+|---|---|---|
+| M1 | `plane_mcp/tools/registry.py` | 4 lignes après `RESOURCES` : `RESOURCES = RESOURCES + PLUS_RESOURCES` |
+
+## Essai contre une instance plane-plus
+
+```bash
+export PLANE_API_KEY=<clé> PLANE_BASE_URL=http://localhost:8000 PLANE_WORKSPACE_SLUG=demo
+uv run python scripts/plus_smoke.py plus_cycle '{"action": "list_active"}'
+```
