@@ -15,6 +15,9 @@ plane-plus : outil regroupé des projets (lots 4, 9 et 10).
   (changements, brouillon des notes, projets, commentaires, liens). Le reste passe par les outils
   officiels `initiative`, `dashboard`, `release`, `release_label`, `release_tag` et `workspace`
   (get_features), que le fork sert aux chemins du SDK.
+- Lot 11 : `audit_*` (journal d'audit de l'espace, route du SDK audit-logs), `automation_*` (règles
+  « quand / si / alors » d'un projet et leur historique ; le graphe complet est aux chemins du SDK
+  api/v2/.../automations) et `github_*` (dépôts reliés, liens d'une tâche).
 """
 
 from __future__ import annotations
@@ -28,7 +31,7 @@ from plane_mcp.plus.http import PlusError, plus_request, workspace_slug
 from plane_mcp.toolkit import Action, build_annotations, build_description, needs
 
 NAME = "plus_project"
-TITLE = "Projects: overview, updates, intake, customers, teams, portfolio (plane-plus)"
+TITLE = "Projects, intake, customers, teams, portfolio, audit, automations, GitHub (plane-plus)"
 
 
 FORM_FIELDS = ("name", "description", "fields", "ask_priority", "default_priority", "success_message")
@@ -94,6 +97,21 @@ ACTIONS = (
     Action("release_set_projects", ("release_id", "project_ids")),
     Action("release_comment", ("release_id", "text")),
     Action("release_link", ("release_id", "url"), ("name",)),
+    # Lot 11 : journal d'audit, automatisations, GitHub
+    Action("audit_list", optional=("query", "after"), read=True),
+    Action("audit_settings", optional=("retention_days",), note="days"),
+    Action("automation_catalog", read=True),
+    Action("automation_list", ("project_id",), read=True),
+    Action("automation_save", ("project_id", "name", "rule"), ("automation_id", "is_enabled")),
+    Action("automation_toggle", ("project_id", "automation_id", "is_enabled")),
+    Action("automation_delete", ("project_id", "automation_id"), destructive=True),
+    Action("automation_runs", ("project_id",), ("automation_id",), read=True),
+    Action("github_repos", ("project_id",), read=True),
+    Action("github_link", ("project_id", "name"), ("state_id",), note="name=owner/repo"),
+    Action("github_update", ("project_id", "repository_id"), ("state_id", "is_active", "regenerate_token")),
+    Action("github_unlink", ("project_id", "repository_id"), destructive=True),
+    Action("github_deliveries", ("project_id", "repository_id"), read=True),
+    Action("github_workitem", ("project_id", "workitem_id"), read=True),
 )
 
 FOOTER = (
@@ -103,7 +121,10 @@ FOOTER = (
     "fields is a JSON array of {label, type: text|textarea|email|number|date|select, required, options}. "
     "default_priority: none, low, medium, high, urgent. email_domains: comma-separated domains. "
     "Customers themselves: tools customer, customer_property, customer_request; intake items: tool intake. "
-    "*_ids: comma-separated UUIDs. Initiatives, dashboards, releases: official tools."
+    "*_ids: comma-separated UUIDs. Initiatives, dashboards, releases: official tools. "
+    "after: next_cursor. query: JSON audit filters (category, event_name, actor_id, target_id, created_after, search). "
+    "rule: JSON {trigger, conditions, actions} (automation_catalog). "
+    "github state_id: state on PR merge ('none' clears)."
 )
 
 LEGACY: dict[str, str] = {}
@@ -365,6 +386,95 @@ def _dispatch_b(action: str, a: dict[str, Any]) -> Any:
     return f"Error: unknown action '{action}'."
 
 
+def _json_object(raw: str, message: str) -> dict[str, Any]:
+    try:
+        value = json.loads(raw)
+    except ValueError:
+        raise PlusError(message) from None
+    if not isinstance(value, dict):
+        raise PlusError(message)
+    return value
+
+
+def _dispatch_d(action: str, a: dict[str, Any]) -> Any:
+    """Lot 11 : journal d'audit, automatisations, GitHub."""
+    slug = workspace_slug()
+    if action == "audit_list":
+        params: dict[str, Any] = {"paginate": "cursor", "per_page": 50}
+        if a["query"]:
+            params.update(_json_object(a["query"], 'query must be a JSON object, e.g. {"category": "member"}.'))
+        if a["after"]:
+            params["cursor"] = a["after"]
+        return plus_request("GET", f"/api/v2/workspaces/{slug}/audit-logs/", params=params)
+    if action == "audit_settings":
+        url = f"/api/plus/events/workspaces/{slug}/audit/settings/"
+        if a["retention_days"] is None:
+            return plus_request("GET", url)
+        return plus_request("PATCH", url, json={"retention_days": a["retention_days"]})
+    if action == "automation_catalog":
+        return plus_request("GET", f"/api/plus/automations/workspaces/{slug}/catalog/")
+    project_id = a["project_id"]
+    if error := needs(action, project_id=project_id):
+        return error
+    if action.startswith("automation_"):
+        return _automation(action, a, f"/api/plus/automations/workspaces/{slug}/projects/{project_id}")
+    return _github(action, a, f"/api/plus/github/workspaces/{slug}/projects/{project_id}")
+
+
+def _automation(action: str, a: dict[str, Any], base: str) -> Any:
+    automation_id = a["automation_id"]
+    if action == "automation_list":
+        return plus_request("GET", f"{base}/rules/")
+    if action == "automation_runs":
+        return plus_request("GET", f"{base}/runs/", params=_given(automation_id=automation_id or None))
+    if action == "automation_save":
+        if error := needs(action, name=a["name"], rule=a["rule"]):
+            return error
+        body: dict[str, Any] = {"name": a["name"], "rule": a["rule"]}  # rule : JSON lu par le serveur
+        if a["is_enabled"] is not None:
+            body["is_enabled"] = a["is_enabled"]
+        if automation_id:
+            return plus_request("PUT", f"{base}/rules/{automation_id}/", json=body)
+        return plus_request("POST", f"{base}/rules/", json=body)
+    if error := needs(action, automation_id=automation_id):
+        return error
+    if action == "automation_toggle":
+        if error := needs(action, is_enabled=a["is_enabled"]):
+            return error
+        return plus_request("POST", f"{base}/rules/{automation_id}/status/", json={"is_enabled": a["is_enabled"]})
+    plus_request("DELETE", f"{base}/rules/{automation_id}/")
+    return None
+
+
+def _github(action: str, a: dict[str, Any], base: str) -> Any:
+    if action == "github_repos":
+        return plus_request("GET", f"{base}/repositories/")
+    if action == "github_link":
+        if error := needs(action, name=a["name"]):
+            return error
+        body = {"repository": a["name"], "merged_state_id": a["state_id"] or None}
+        return plus_request("POST", f"{base}/repositories/", json=body)
+    if action == "github_workitem":
+        if error := needs(action, workitem_id=a["workitem_id"]):
+            return error
+        return plus_request("GET", f"{base}/work-items/{a['workitem_id']}/github/")
+    repository_id = a["repository_id"]
+    if error := needs(action, repository_id=repository_id):
+        return error
+    repo = f"{base}/repositories/{repository_id}"
+    if action == "github_deliveries":
+        return plus_request("GET", f"{repo}/deliveries/")
+    if action == "github_unlink":
+        plus_request("DELETE", f"{repo}/")
+        return None
+    changes: dict[str, Any] = _given(is_active=a["is_active"])
+    if a["state_id"]:
+        changes["merged_state_id"] = None if a["state_id"] == "none" else a["state_id"]
+    if a["regenerate_token"]:
+        changes["regenerate_secret"] = True
+    return plus_request("PATCH", f"{repo}/", json=changes)
+
+
 ACTIONS_A = frozenset(
     [
         "states",
@@ -392,7 +502,8 @@ def register(mcp: FastMCP) -> None:
     @mcp.tool(
         name=NAME,
         description=build_description(
-            "plane-plus project actions: states, overviews, updates, intake, customers, teams, portfolio.",
+            "plane-plus project actions: states, overviews, updates, intake, customers, teams, portfolio, "
+            "audit log, automations, GitHub.",
             ACTIONS,
             FOOTER,
         ),
@@ -437,6 +548,20 @@ def register(mcp: FastMCP) -> None:
             "release_set_projects",
             "release_comment",
             "release_link",
+            "audit_list",
+            "audit_settings",
+            "automation_catalog",
+            "automation_list",
+            "automation_save",
+            "automation_toggle",
+            "automation_delete",
+            "automation_runs",
+            "github_repos",
+            "github_link",
+            "github_update",
+            "github_unlink",
+            "github_deliveries",
+            "github_workitem",
         ],
         project_id: str = "",
         module_id: str = "",
@@ -475,9 +600,17 @@ def register(mcp: FastMCP) -> None:
         member_ids: str | None = None,
         project_ids: str | None = None,
         url: str = "",
+        automation_id: str = "",
+        repository_id: str = "",
+        rule: str = "",
+        query: str = "",
+        after: str = "",
+        retention_days: int | None = None,
     ) -> Any:
         a = dict(locals())
         try:
+            if action.startswith(("audit_", "automation_", "github_")):
+                return _dispatch_d(action, a)
             if action in ACTIONS_A:
                 return _dispatch_a(action, a)
             return _dispatch_c(action, a) if action.split("_")[0] in PORTFOLIO else _dispatch_b(action, a)
