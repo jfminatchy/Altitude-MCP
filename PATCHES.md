@@ -25,6 +25,7 @@ Il va avec [Altitude](https://github.com/jfminatchy/Altitude).
 | M6 | `pyproject.toml`, `uv.lock` | Paquet `altitude-mcp`, commande `altitude-mcp` (la commande `plane-mcp-server` reste) |
 | M7 | `README.md` | Remplacé par celui d'Altitude-MCP ; le README des outils officiels (`plane_mcp/tools/README.md`) est intact |
 | M8 | `plane_mcp/auth/plane_header_auth_provider.py` | Validation de la clé d'en-tête par `plane_mcp/plus/key_cache.py` : pas de revalidation pendant `PLANE_API_KEY_CACHE_SECONDS` (300 s), un 429 sur une clé déjà validée est accepté au lieu de renvoyer « 401 invalid_token », une clé refusée (401/403) est oubliée |
+| M9 | `plane_mcp/tools/intake.py`, `tests/tools/test_intake.py` | Action `update` : toujours `client.intake.update()` (PATCH de `intake-issues/<id>/`, qui prend `status`, `snoozed_till`, `duplicate_to`). `update_status()` du SDK vise `intake-issues/<id>/status`, route absente de l'API de Plane 1.5.1 : accepter, refuser, reporter ou marquer en doublon renvoyait 404 (ALT-39) |
 
 ## Essai contre une instance plane-plus
 

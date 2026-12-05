@@ -128,14 +128,9 @@ def register(mcp: FastMCP) -> None:
                 source=opt(source),
                 source_email=opt(source_email),
             )
-            # Triage fields go through the status endpoint; source metadata alone does not.
-            if status is not None or snoozed_till or duplicate_to:
-                return client.intake.update_status(
-                    workspace_slug=workspace_slug,
-                    project_id=project_id,
-                    work_item_id=workitem_id,
-                    data=data,
-                )
+            # plane-plus : tout passe par le PATCH de intake-issues/<id>/, qui prend aussi status,
+            # snoozed_till et duplicate_to. update_status() du SDK vise intake-issues/<id>/status,
+            # route absente de l'API de Plane 1.5.1 (HTTP 404). Voir PATCHES.md.
             return client.intake.update(
                 workspace_slug=workspace_slug,
                 project_id=project_id,
